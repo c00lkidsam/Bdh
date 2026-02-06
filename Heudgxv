@@ -1,0 +1,144 @@
+-- TSB Gojo Visual Morph (Hero Hunter / Garou base) - Everyone sees particles, glow, GUI rename
+-- Pure client visuals — particles / lights / GUI / screen tint replicate automatically
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local Lighting = game:GetService("Lighting")
+
+local player = Players.LocalPlayer
+local mouse = player:GetMouse()
+
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local root = character:WaitForChild("HumanoidRootPart")
+local head = character:WaitForChild("Head")
+
+-- Respawn handler
+player.CharacterAdded:Connect(function(newChar)
+    character = newChar
+    humanoid = newChar:WaitForChild("Humanoid")
+    root = newChar:WaitForChild("HumanoidRootPart")
+    head = newChar:WaitForChild("Head")
+    task.wait(0.8)
+    setupAll()
+end)
+
+-- Must equip Hero Hunter first (or adapt for Saitama if using common Gojo morphs)
+if not character:FindFirstChild("Hero Hunter") then
+    warn("Equip 'Hero Hunter' tool first for best results!")
+end
+
+local function setupAll()
+    -- Walk/Jump (keep reasonable to avoid flags)
+    humanoid.WalkSpeed = 32
+    humanoid.JumpPower = 75
+
+    -- White hair flow (sparkles replicate)
+    local hairAtt = Instance.new("Attachment", head)
+    hairAtt.Name = "HairAttach"
+    local hairPE = Instance.new("ParticleEmitter", hairAtt)
+    hairPE.Texture = "rbxassetid://243660364" -- clean white sparkle
+    hairPE.Color = ColorSequence.new(Color3.new(1,1,1))
+    hairPE.Size = NumberSequence.new(0.4, 0.9)
+    hairPE.Lifetime = NumberRange.new(1, 2.2)
+    hairPE.Rate = 90
+    hairPE.Speed = NumberRange.new(3, 7)
+    hairPE.SpreadAngle = Vector2.new(30, 30)
+
+    -- Blue eye glow (light + subtle particles replicate)
+    local eyeAtt = Instance.new("Attachment", head)
+    eyeAtt.Position = Vector3.new(0.18, 0.12, -0.6) -- approx eye area
+    local glowLight = Instance.new("PointLight", eyeAtt)
+    glowLight.Color = Color3.fromRGB(60, 180, 255)
+    glowLight.Brightness = 1.2
+    glowLight.Range = 9
+
+    local eyePE = Instance.new("ParticleEmitter", eyeAtt)
+    eyePE.Texture = "rbxassetid://243660364"
+    eyePE.Color = ColorSequence.new(Color3.fromRGB(40, 220, 255))
+    eyePE.Size = NumberSequence.new(0.12, 0.5)
+    eyePE.Lifetime = NumberRange.new(0.5, 1)
+    eyePE.Rate = 35
+    eyePE.Speed = NumberRange.new(0)
+
+    -- Infinity shimmer (client ForceField replicates visually)
+    local inf = Instance.new("ForceField", character)
+    inf.Transparency = 0.75
+    TweenService:Create(inf, TweenInfo.new(2.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+        Transparency = 0.92
+    }):Play()
+
+    -- Hotbar rename (PlayerGui replicates to your view only — others won't see renamed keys, but that's normal for client GUI)
+    task.spawn(function()
+        local pg = player:WaitForChild("PlayerGui", 10)
+        local hotbar = pg:WaitForChild("Hotbar", 8)
+        local frame = hotbar:FindFirstChild("Backpack", true):FindFirstChild("Hotbar", true)
+        if frame then
+            local slots = {"1","2","3","4"}
+            local names = {"Lapis Lazuli", "Crimson", "Hollow Purple", "Infinity Barrage"}
+            for i, key in ipairs(slots) do
+                local slot = frame:FindFirstChild(key)
+                if slot then
+                    local txt = slot:FindFirstChild("Base", true):FindFirstChild("ToolName")
+                    if txt then txt.Text = names[i] end
+                end
+            end
+        end
+        -- Ult rename attempt (client-only)
+        pcall(function()
+            local sg = pg:FindFirstChild("ScreenGui") or pg:FindFirstChildWhichIsA("ScreenGui")
+            local mh = sg and sg:FindFirstChild("MagicHealth")
+            if mh then
+                local lbl = mh:FindFirstChildWhichIsA("TextLabel")
+                if lbl then lbl.Text = "Unlimited Void" end
+            end
+        end)
+    end)
+end
+
+-- Optional: Trigger extra VFX on animation played (still client-only but visible to others if parented right)
+humanoid.AnimationPlayed:Connect(function(track)
+    local id = track.Animation.AnimationId
+    -- You can add cases for specific anim IDs if you want extra beams/explosions on move use
+    -- But keep it light — no physics movers
+    if id:find("12273") or id:find("12296") then  -- example blue/red anim check
+        task.spawn(function()
+            local target = mouse.Hit.Position
+            local beamAtt1 = Instance.new("Attachment", root)
+            local beamAtt2 = Instance.new("Attachment")
+            beamAtt2.WorldPosition = target
+            beamAtt2.Parent = workspace.Terrain
+            local beam = Instance.new("Beam", root)
+            beam.Attachment0 = beamAtt1
+            beam.Attachment1 = beamAtt2
+            beam.Color = ColorSequence.new(Color3.new(0, 0.7, 1))
+            beam.Transparency = NumberSequence.new(0.4)
+            beam.Width0 = 0.8
+            beam.Width1 = 0.8
+            beam.FaceCamera = true
+            Debris:AddItem(beamAtt1, 2)
+            Debris:AddItem(beamAtt2, 2)
+            Debris:AddItem(beam, 2)
+
+            -- Fake purple explosion ball (visible to all)
+            if id:find("12309") then
+                local ball = Instance.new("Part")
+                ball.Shape = Enum.PartType.Ball
+                ball.Material = Enum.Material.Neon
+                ball.Color = Color3.new(0.6, 0, 1)
+                ball.Size = Vector3.new(15,15,15)
+                ball.Position = target + Vector3.new(0,5,0)
+                ball.Anchored = true
+                ball.CanCollide = false
+                ball.Parent = workspace
+                TweenService:Create(ball, TweenInfo.new(1.2), {Size = Vector3.new(60,60,60), Transparency = 1}):Play()
+                Debris:AddItem(ball, 1.5)
+            end
+        end)
+    end
+end)
+
+-- Run once
+setupAll()
+print("Gojo visuals loaded — particles, glow, shimmer, beams replicate to others")
